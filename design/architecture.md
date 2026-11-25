@@ -1,31 +1,64 @@
-# Architecture
+# Architecture (updated for Checkpoint 3)
 
 ```mermaid
 flowchart TD
-    A[CLI Interface] -->|user command| B[User-Management Module]
-    B -->|master password| C[Encryption Module]
-    C -->|Argon2id key derivation| C
-    C -->|AES-256-GCM encrypt/decrypt| D[Storage Layer]
-    D -->|reads/writes| E[(vault.json)]
+    U([User at the terminal]) -->|commands, getpass input| CLI
 
-    subgraph Trust Boundary
-    B
-    C
+    subgraph TB[Trust boundary: SecPass process memory]
+        CLI[CLI - main.py<br/>argparse, shell, error boundary]
+        VAL[Validation - validation.py]
+        UM[User management - users.py<br/>register, login, lockout]
+        SES[Session - session.py<br/>key + index, idle auto-lock]
+        V[Vault - vault.py<br/>record ops, access checks]
+        CRY[Encryption - crypto_utils.py<br/>Argon2id, AES-256-GCM]
+        MEM[SecretBytes - secure_memory.py]
+        LOG[Audit log - audit_log.py]
     end
+
+    CLI --> VAL
+    CLI --> UM
+    UM -->|creates| SES
+    CLI --> V
+    V -->|every op checks| SES
+    UM --> CRY
+    V --> CRY
+    CRY --> MEM
+    V --> ST
+    UM --> ST
+
+    ST[Storage - storage.py<br/>atomic writes, schema checks] -->|ciphertext only| DISK[(~/.secpass/users/*.vault<br/>*.meta.json)]
+    LOG -->|JSON lines, no secrets| LOGF[(~/.secpass/secpass.log)]
 ```
 
-## Components
+## What changed since Checkpoint 1
 
-- **CLI Interface** — accepts user commands (add, get, list, delete). Untrusted input enters here.
-- **User-Management Module** — verifies the master password, unlocks/locks the vault session.
-- **Encryption Module** — derives the key from the master password via Argon2id, encrypts/decrypts vault entries with AES-256-GCM.
-- **Storage Layer** — reads and writes `vault.json` to disk. Only ever handles ciphertext, never plaintext.
+The first design had one vault file and one user. Checkpoint 3 needs
+per-user access control, so each user now has their own vault file,
+encrypted with a key derived from their own master password.
 
-## Data flow
-1. User enters a command + master password via the CLI.
-2. User-Management Module verifies the password against a stored hash.
-3. Encryption Module derives the key (Argon2id) and encrypts/decrypts the requested entry.
-4. Storage Layer persists the encrypted vault to disk.
+## Where things live
 
-## Trust boundary
-Everything inside "Trust Boundary" only ever holds the decrypted key/data in memory, and only while the vault is unlocked. The Storage Layer and the disk itself are **outside** the trust boundary — assume an attacker can read `vault.json` directly.
+| Item | Where | Protection |
+|---|---|---|
+| Master password | only typed at the getpass prompt | never stored anywhere |
+| Vault key | memory only, in a SecretBytes buffer, while a session is open | wiped on lock, on exit and after idle timeout |
+| Entry passwords | inside the vault, encrypted a second time per record | decrypted only for `get --show`, wiped right after printing |
+| Entry names, logins, URLs | inside the encrypted vault | plaintext in memory only while unlocked |
+| `users/<name>.vault` | disk, file mode 0600, folder 0700 | AES-256-GCM, header bound as associated data |
+| `users/<name>.meta.json` | disk, 0600 | failed-login counter, not secret |
+| `secpass.log` | disk, 0600 | JSON events, no secrets, no entry names |
+
+## Data flow for `get gmail --show`
+
+1. CLI parses the command and asks for the master password with getpass.
+2. `users.login()` validates the username, checks the lockout file, reads the vault file (schema and size checks), derives the key with Argon2id and decrypts the index. A wrong password fails the GCM tag check.
+3. A `Session` is created holding the key and the decrypted index.
+4. `Vault.reveal()` checks the session is active, that the session user owns the vault, and that the record belongs to that user.
+5. The record's password is decrypted into a SecretBytes buffer and written to stdout as bytes.
+6. The buffer is wiped, then the session is locked (key wiped) before the program exits.
+
+## Trust boundaries
+
+* **Disk is untrusted.** Anyone with access to the files can read or edit them, so everything on disk is encrypted and authenticated, and every file is parsed as hostile input.
+* **The terminal is a boundary.** Everything typed is validated before it reaches the vault or the log. Output never contains a password unless `--show` is used.
+* **The log is outside the trust boundary.** It is plaintext on disk, so it gets record ids and event names, never secrets or entry names.

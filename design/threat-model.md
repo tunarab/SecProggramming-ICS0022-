@@ -29,3 +29,14 @@
 |---|---|---|
 | Malformed / malicious input | Attacker feeds unexpected input (oversized strings, special characters) to crash the tool or corrupt data | Validate and sanitize all CLI input before it reaches the encryption or storage layers |
 | Error messages leak information | Verbose error output reveals internal details (file paths, stack traces) useful to an attacker | Fail securely — show generic error messages to the user, log details separately if needed |
+
+## 5. Update at Checkpoint 3
+
+Three threats were added after moving to several users and adding a log.
+The status of every threat above is in the report's security analysis.
+
+| Threat | What could go wrong | Mitigation |
+|---|---|---|
+| One user reading another user's records | Shared machine, several SecPass users | Separate vault per user, keyed by that user's own master password; every record operation checks session owner and record owner; ciphertexts are bound to owner and record id with AES-GCM associated data |
+| Secrets leaking into the log | Log is plaintext on disk; a password typed into the username field ends up in it | Structured JSON events; sensitive field names redacted; entry names replaced with random record ids; the username of a failed login for an unknown user is never logged |
+| Terminal escape / control characters | A stored value containing ESC sequences rewrites the screen when shown | Control and format characters (Cc, Cf) rejected in every field at input time |

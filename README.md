@@ -1,68 +1,80 @@
 # SecPass Manager
 
 A command-line password manager built for ICS0022 Secure Programming (TalTech).
-Passwords are encrypted at rest using AES-256-GCM, with the encryption key
-derived from a user's master password via Argon2id.
+Each user has their own vault, encrypted with AES-256-GCM using a key derived
+from their master password with Argon2id.
 
 ## Scope
 
-This project implements a local, single-user password vault. It covers:
-- Master password setup and verification
-- Encrypting and decrypting a vault of stored credentials
-- Basic CRUD operations on vault entries via a CLI
+- Several users on one machine, each with a separate encrypted vault
+- Add, list, view, update and delete entries (name, login, URL, password)
+- Passwords masked by default; shown only with `--show`
+- Random password generator
+- Interactive shell that locks itself after 5 minutes without activity
+- Structured audit log of security events (no secrets in it)
 
-It does not (at this stage) cover multi-user support, cloud sync, or
-browser integration.
+Out of scope: syncing between devices, browser integration, clipboard
+support, recovering a forgotten master password.
 
-## Architecture
+## Design documents
 
-See [`design/architecture.md`](design/architecture.md) for the component
-diagram and data flow, and [`design/threat-model.md`](design/threat-model.md)
-for the threat model.
+- [`design/architecture.md`](design/architecture.md): components, data flow, where keys and files live, trust boundaries
+- [`design/threat-model.md`](design/threat-model.md): threats and mitigations
+- [`PROGRESS.md`](PROGRESS.md): what was done at each checkpoint
 
-## Commands
+## Install
 
-- `init` — create a new vault with a master password
-- `add <name>` — add a new password entry (prompts for username/password)
-- `get <name>` — retrieve a stored entry (password masked by default; add `--show` to reveal)
-- `list` — list all stored entry names
-- `delete <name>` — remove an entry
-
-All commands except `init` prompt for the master password and unlock the
-vault before running. A wrong master password is rejected and the vault
-stays locked.
-
-## Tech stack
-
-- Python 3
-- `cryptography` (AES-256-GCM)
-- `argon2-cffi` (Argon2id key derivation)
-
-## Build & run
-
-Tested on a clean machine with Python 3.10+ (macOS/Linux).
+Python 3.9 or newer.
 
 ```bash
 git clone https://github.com/tunarab/SecProggramming-ICS0022-.git
 cd SecProggramming-ICS0022-
-pip3 install -r requirements.txt
-
-cd src
-python3 main.py init
-python3 main.py add gmail
-python3 main.py list
-python3 main.py get gmail
-python3 main.py get gmail --show
-python3 main.py delete gmail
+pip install -r requirements.txt          # use pip3 on macOS
 ```
 
-By default the vault is stored at `~/.secpass_vault.json`. Use
-`--vault <path>` on any command to point at a different file (useful for
-testing without touching your real vault).
+## Usage
 
-## Status
+Run from the `src` folder (`python3` on macOS/Linux, `python` on Windows):
 
-Checkpoint 1 (threat model & architecture) — complete.
-Checkpoint 2 (core requirements implemented) — complete. See
-[`PROGRESS.md`](PROGRESS.md) for details and what's still pending for
-Checkpoint 3.
+```bash
+cd src
+python main.py register -u alice
+python main.py add -u alice gmail --login alice@gmail.com --url https://mail.google.com
+python main.py add -u alice github --generate 24
+python main.py list -u alice
+python main.py get -u alice gmail            # password shown as ********
+python main.py get -u alice gmail --show     # password revealed
+python main.py update -u alice gmail --password
+python main.py delete -u alice gmail
+python main.py shell -u alice                # log in once, run several commands
+```
+
+Every command asks for the master password (hidden input). There is no
+option to pass it on the command line, on purpose: command-line arguments
+are saved in shell history and visible in the process list.
+
+Data is stored in `~/.secpass` (on Windows `C:\Users\<you>\.secpass`).
+Use `--data-dir PATH` before the command to use another folder, e.g.
+`python main.py --data-dir ./testdata list -u alice`.
+
+Exit codes: 0 ok, 1 invalid input / not found, 2 unexpected error,
+3 wrong username or password, 4 account locked, 5 access denied,
+6 vault file damaged or unreadable.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+199 tests in `tests/`, covering encryption and decryption, authentication
+failure paths and lockout, per-user access control, input-validation edge
+cases, memory wiping and auto-lock, logging (no secrets), and CLI error
+handling. A few symlink and file-permission tests are skipped on Windows.
+
+## Note on Checkpoint 2 vaults
+
+The vault format changed in Checkpoint 3 (one vault per user, format
+version 2). Vaults made with the Checkpoint 2 version
+(`~/.secpass_vault.json`) are not read by this version; register a user again.

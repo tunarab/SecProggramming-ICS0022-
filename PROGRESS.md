@@ -1,43 +1,56 @@
-# Checkpoint 2 — Progress Note
+# Progress notes
 
-## What's working
+## Checkpoint 3: near-final state (Week 12)
 
-- **Vault storage**: `src/vault.py` creates and persists a vault as a JSON
-  file (`kdf`, `salt`, `nonce`, `ciphertext` fields), matching the format
-  decided at Checkpoint 1.
-- **Encryption at rest**: entries are serialized to JSON, then encrypted
-  with AES-256-GCM. The key is derived from the master password via
-  Argon2id (`src/crypto_utils.py`). Confirmed by inspecting the vault
-  file on disk — no entry name, username, or password appears in
-  plaintext anywhere in the file.
-- **Master password authentication**: the vault only unlocks on a
-  successful decrypt. Because AES-GCM is authenticated encryption, a
-  wrong master password produces the wrong key, which causes decryption
-  to fail with an `InvalidTag` error — there's no separate password
-  check to get out of sync with the real key. Tested with both a correct
-  and an incorrect password; the incorrect one is rejected and the CLI
-  exits non-zero.
-- **CLI**: `init`, `add`, `get`, `list`, `delete` all implemented in
-  `src/main.py`, using `argparse` for commands and `getpass` for hidden
-  password input.
-- **No cleartext passwords printed by default**: `get <name>` masks the
-  password (`***...`) unless `--show` is explicitly passed. `list` only
-  ever shows entry names, never passwords.
+### Done
 
-## What's not done yet (planned for Checkpoint 3)
+- **Per-user access control.** Moved from one shared vault to one vault per
+  user (`users/<name>.vault`). Every record operation goes through
+  `Vault._authorize()` (session active, session user owns the vault) and
+  `_find()` (record belongs to the session user). A test fails if someone
+  adds a public method to `Vault` without the `@mediated` decorator.
+- **Secure memory handling.** Keys and decrypted data are kept in
+  `SecretBytes` (a bytearray that is zeroed on wipe). Argon2 writes the key
+  straight into it and AES-GCM decrypts into it with `update_into()`, so no
+  extra unwipeable copies are made. Passwords stay encrypted per record in
+  memory and are only decrypted for `get --show`. Sessions are locked
+  (key wiped) after every command, on exit and after 5 minutes idle in the
+  shell. Core dumps are disabled on Linux/macOS.
+- **Input validation on all fields.** Allow-list rules for usernames,
+  entry names, logins, URLs, passwords, the master password and shell input.
+  Unicode NFKC canonicalization for identifiers, length checks in both
+  characters and UTF-8 bytes, control and bidi characters rejected,
+  Windows device names (`con`, `nul`, ...) rejected as usernames.
+  Vault files are validated as untrusted input too.
+- **Structured logging and error handling.** JSON-lines audit log with
+  redaction, record ids instead of names, 0600 permissions, symlink
+  refused. Every expected error has a fixed user message and exit code;
+  unexpected errors are caught at the top, logged by type only, and the
+  user sees a generic message.
+- **Login hardening.** Same error for unknown user and wrong password, a
+  dummy Argon2 run for unknown users (timing), lockout after 5 failures
+  for 5 minutes.
+- **Tests.** 199 pytest tests, all passing. I also broke 13 security checks
+  on purpose (removed the wipe, the owner check, the redaction, etc.) and
+  confirmed each one makes at least one test fail.
+- **Static analysis.** `bandit -r src`: no high or medium issues; 3 low
+  ("try/except/pass") in the best-effort memory-locking and core-dump code,
+  where ignoring an unsupported platform is intended. `pip-audit` on the
+  requirements: no known vulnerabilities.
 
-- Input validation is minimal — entry names aren't yet sanitized against
-  unusual characters, and there's no length/complexity enforcement
-  beyond an 8-character minimum on the master password.
-- No auto-lock after inactivity (noted as an accepted risk in the
-  Checkpoint 1 threat model; still pending).
-- No automated test suite yet — testing so far has been manual, as shown
-  below.
+### Still to do before the final submission
 
-## How it was tested
+- Change-master-password command (re-encrypt the vault with a new key)
+- Final report and presentation
 
-Ran the full command set end-to-end against a scratch vault:
-`init` → `add` → `list` → `get` (masked) → `get --show` → `get` with a
-wrong master password (confirmed rejected, non-zero exit) → `delete` →
-`list` (confirmed empty). Also inspected the raw vault JSON file to
-confirm no plaintext secrets are stored on disk.
+## Checkpoint 2: core requirements (Week 9)
+
+Single-user vault encrypted at rest with Argon2id + AES-256-GCM, master
+password authentication (the vault only opens when GCM decryption
+succeeds), CLI with init/add/get/list/delete, passwords masked by default.
+Tested manually.
+
+## Checkpoint 1: threat model and architecture (Week 4)
+
+Architecture diagram, threat model, choice of Python with `cryptography`
+and `argon2-cffi`, initial vault format, README.
