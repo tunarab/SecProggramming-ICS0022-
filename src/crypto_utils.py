@@ -1,82 +1,97 @@
 """
-crypto_utils.py
+crypto_utils.py  (encryption module)
 
-Key derivation and authenticated encryption used by the vault.
+  * Argon2id turns the master password into a 256-bit key.
+  * AES-256-GCM encrypts data and authenticates it together with some
+    "associated data" (AAD). The AAD is not encrypted, but if it does not
+    match at decryption time, decryption fails. We use it to bind a
+    ciphertext to its owner and its record, so ciphertexts cannot be
+    swapped between users or between records.
 
-Scheme (decided at Checkpoint 1):
-  - Argon2id derives a 256-bit key from the master password + a random salt.
-  - AES-256-GCM encrypts the vault contents. GCM is authenticated encryption:
-    if the wrong key is used, or the ciphertext has been tampered with,
-    decryption raises an exception instead of returning garbage/plaintext.
-    This is what makes "master password authentication" work for free —
-    there's no separate password hash to check; a wrong master password
-    simply fails to decrypt.
+Compared to Checkpoint 2, the key and every decrypted plaintext are now
+written straight into SecretBytes buffers (Argon2's C core writes into our
+bytearray, AES-GCM uses update_into), so we never create an extra immutable
+copy of them that we could not wipe.
 """
 
+from __future__ import annotations
+
 import os
-from argon2.low_level import hash_secret_raw, Type
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-# Argon2id parameters. These are deliberately expensive (slow) so that
-# brute-forcing the master password offline is costly. Tuned for a
-# student laptop to unlock in well under a second.
-ARGON2_TIME_COST = 3
-ARGON2_MEMORY_COST = 65536  # 64 MB
-ARGON2_PARALLELISM = 4
-KEY_LENGTH = 32  # 256-bit key for AES-256
+from argon2.low_level import ARGON2_VERSION, Type, core, ffi, lib
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-SALT_LENGTH = 16
-NONCE_LENGTH = 12  # Standard nonce size for AES-GCM
+import config
+from config import KdfParams
+from secure_memory import SecretBytes
+
+__all__ = ["InvalidTag", "generate_salt", "derive_key", "encrypt", "decrypt"]
 
 
 def generate_salt() -> bytes:
-    """A fresh random salt, generated once per vault (at creation)."""
-    return os.urandom(SALT_LENGTH)
+    return os.urandom(config.SALT_LENGTH)
 
 
-def generate_nonce() -> bytes:
-    """
-    A fresh random nonce for EACH encryption operation.
-
-    Common mistake: reusing a nonce with the same key breaks AES-GCM's
-    security guarantees entirely. We generate a new one every time the
-    vault is saved, so this must never be cached or reused.
-    """
-    return os.urandom(NONCE_LENGTH)
-
-
-def derive_key(master_password: str, salt: bytes) -> bytes:
-    """Derive a 256-bit AES key from the master password via Argon2id."""
-    if not master_password:
-        raise ValueError("Master password must not be empty.")
-
-    return hash_secret_raw(
-        secret=master_password.encode("utf-8"),
-        salt=salt,
-        time_cost=ARGON2_TIME_COST,
-        memory_cost=ARGON2_MEMORY_COST,
-        parallelism=ARGON2_PARALLELISM,
-        hash_len=KEY_LENGTH,
-        type=Type.ID,  # Argon2id variant
-    )
-
-
-def encrypt(key: bytes, plaintext: bytes) -> tuple[bytes, bytes]:
-    """Encrypt plaintext with AES-256-GCM. Returns (nonce, ciphertext)."""
-    nonce = generate_nonce()
-    aesgcm = AESGCM(key)
-    ciphertext = aesgcm.encrypt(nonce, plaintext, associated_data=None)
-    return nonce, ciphertext
+def derive_key(password: SecretBytes, salt: bytes, params: KdfParams) -> SecretBytes:
+    """Run Argon2id and write the key directly into a SecretBytes buffer."""
+    if len(password) == 0:
+        raise ValueError("empty password")
+    key = SecretBytes(config.KEY_LENGTH)
+    c_out = ffi.from_buffer("uint8_t[]", key.buffer, require_writable=True)
+    c_pwd = ffi.from_buffer("uint8_t[]", password.buffer)
+    c_salt = ffi.new("uint8_t[]", salt)
+    ctx = ffi.new("argon2_context *", dict(
+        version=ARGON2_VERSION,
+        out=c_out, outlen=config.KEY_LENGTH,
+        pwd=c_pwd, pwdlen=len(password),
+        salt=c_salt, saltlen=len(salt),
+        secret=ffi.NULL, secretlen=0, ad=ffi.NULL, adlen=0,
+        t_cost=params.time_cost, m_cost=params.memory_cost,
+        lanes=params.parallelism, threads=params.parallelism,
+        allocate_cbk=ffi.NULL, free_cbk=ffi.NULL,
+        flags=lib.ARGON2_DEFAULT_FLAGS,
+    ))
+    rc = core(ctx, Type.ID.value)
+    # release the C views of our buffers before anyone tries to wipe them
+    del ctx, c_out, c_pwd
+    if rc != lib.ARGON2_OK:
+        key.wipe()
+        raise ValueError("key derivation failed")
+    return key
 
 
-def decrypt(key: bytes, nonce: bytes, ciphertext: bytes) -> bytes:
-    """
-    Decrypt ciphertext with AES-256-GCM.
+def encrypt(key: SecretBytes, plaintext, aad: bytes) -> tuple[bytes, bytes]:
+    """Encrypt with AES-256-GCM. Returns (nonce, ciphertext || tag).
 
-    Raises cryptography.exceptions.InvalidTag if the key is wrong
-    (i.e. the master password was wrong) or the ciphertext was tampered
-    with. The caller is expected to catch this and treat it as a failed
-    authentication attempt — see vault.py's unlock().
-    """
-    aesgcm = AESGCM(key)
-    return aesgcm.decrypt(nonce, ciphertext, associated_data=None)
+    A fresh random nonce every call. Reusing a nonce with the same key
+    breaks GCM completely, so the nonce is never passed in by the caller."""
+    nonce = os.urandom(config.NONCE_LENGTH)
+    enc = Cipher(algorithms.AES(key.buffer), modes.GCM(nonce)).encryptor()
+    enc.authenticate_additional_data(aad)
+    ciphertext = enc.update(plaintext) + enc.finalize()
+    return nonce, ciphertext + enc.tag
+
+
+def decrypt(key: SecretBytes, nonce: bytes, data: bytes, aad: bytes) -> SecretBytes:
+    """Decrypt AES-256-GCM into a SecretBytes buffer.
+
+    Raises InvalidTag if the key is wrong, the data was modified, or the
+    AAD does not match.
+
+    Note: update_into() writes plaintext into the buffer before finalize()
+    checks the tag, so on failure the buffer briefly holds unverified data.
+    It is wiped before the exception leaves this function."""
+    if len(nonce) != config.NONCE_LENGTH or len(data) < config.TAG_LENGTH:
+        raise InvalidTag()
+    ciphertext, tag = data[:-config.TAG_LENGTH], data[-config.TAG_LENGTH:]
+    dec = Cipher(algorithms.AES(key.buffer), modes.GCM(nonce, tag)).decryptor()
+    dec.authenticate_additional_data(aad)
+
+    scratch = SecretBytes(len(ciphertext) + 15)  # update_into needs block_size - 1 spare bytes
+    try:
+        written = dec.update_into(ciphertext, scratch.buffer)
+        dec.finalize()
+        return SecretBytes.copy_of(memoryview(scratch.buffer)[:written])
+    finally:
+        scratch.wipe()
