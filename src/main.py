@@ -1,170 +1,338 @@
 """
-main.py
+main.py  (command-line interface)
 
-CLI entry point for SecPass Manager.
+  python main.py register -u alice
+  python main.py add      -u alice gmail --login me@gmail.com --url https://mail.google.com
+  python main.py add      -u alice github --generate 24
+  python main.py list     -u alice
+  python main.py get      -u alice gmail            (password masked)
+  python main.py get      -u alice gmail --show     (password revealed)
+  python main.py update   -u alice gmail --login new@gmail.com --password
+  python main.py delete   -u alice gmail
+  python main.py shell    -u alice                  (log in once, auto-locks when idle)
 
-Commands:
-    init                      Create a new vault (prompts for a master password)
-    add <name>                Add a new entry (prompts for username/password)
-    get <name> [--show]       Retrieve an entry. Password is masked unless --show is passed.
-    list                      List stored entry names (never shows passwords)
-    delete <name>             Remove an entry
+Global option: --data-dir PATH (default: ~/.secpass)
 
-Every command that touches the vault prompts for the master password and
-calls Vault.unlock() — the vault only ever opens on a successful
-Argon2id + AES-GCM verification (see vault.py).
+There is deliberately no --password option for the master password:
+command-line arguments end up in shell history and are visible to other
+users in the process list. Passwords are only read with getpass (no echo).
+
+Error handling: every expected error is a SecPassError with a fixed, safe
+message. Anything unexpected is caught at the top, logged by type only,
+and the user sees a generic message: no stack trace, no paths.
 """
 
-import sys
+from __future__ import annotations
+
 import argparse
 import getpass
+import hmac
+import logging
+import shlex
+import sys
+import threading
 from pathlib import Path
 
-from vault import Vault, VaultAuthError
+import audit_log
+import config
+from audit_log import log_event
+from errors import SecPassError, SessionExpiredError, StorageError, ValidationError
+from secure_memory import SecretBytes, harden_process
+from storage import ensure_private_dir
+from users import UserManager
+from validation import (validate_entry_name, validate_login, validate_shell_line,
+                        validate_stored_password, validate_url)
+from vault import Vault, generate_password
 
-DEFAULT_VAULT_PATH = str(Path.home() / ".secpass_vault.json")
-
-
-def mask(password: str) -> str:
-    """Never print a real password unless the user explicitly asks for it."""
-    return "*" * len(password) if password else ""
-
-
-def prompt_master_password(confirm: bool = False) -> str:
-    """
-    getpass.getpass() does not echo input to the terminal — this is the
-    first line of defense against shoulder-surfing / terminal screenshots.
-    """
-    pw = getpass.getpass("Master password: ")
-    if confirm:
-        pw2 = getpass.getpass("Confirm master password: ")
-        if pw != pw2:
-            print("Passwords did not match.")
-            sys.exit(1)
-    return pw
+MASK = "********"  # fixed width: does not reveal the password length
 
 
-def cmd_init(args):
-    vault = Vault(args.vault)
-    if vault.exists():
-        print(f"A vault already exists at {args.vault}. Delete it first if you want to start over.")
-        sys.exit(1)
+# ---------------------------------------------------------------------------
+# Small I/O helpers
+# ---------------------------------------------------------------------------
 
-    print("Creating a new vault.")
-    master_password = prompt_master_password(confirm=True)
-    if len(master_password) < 8:
-        print("Master password should be at least 8 characters.")
-        sys.exit(1)
-
-    vault.create(master_password)
-    print(f"Vault created at {args.vault}")
+def say(text: str = "") -> None:
+    print(text)
 
 
-def cmd_add(args):
-    vault = Vault(args.vault)
-    _unlock_or_exit(vault, args.vault)
+def show_secret(label: str, secret: SecretBytes) -> None:
+    """Write the secret's bytes straight to stdout, without building a str."""
+    sys.stdout.write(label)
+    sys.stdout.flush()
+    raw = getattr(sys.stdout, "buffer", None)
+    if raw is not None:
+        raw.write(secret.buffer)
+        raw.write(b"\n")
+        raw.flush()
+    else:  # some IDE consoles have no binary buffer
+        sys.stdout.write(secret.buffer.decode("utf-8") + "\n")
 
-    username = input("Username: ")
-    entry_password = getpass.getpass("Password to store (hidden input): ")
 
-    vault.add_entry(args.name, username, entry_password)
-    print(f"Entry '{args.name}' added.")
+def read_new_master_password(username: str) -> str:
+    first = getpass.getpass("Choose a master password: ")
+    second = getpass.getpass("Repeat master password: ")
+    if not hmac.compare_digest(first.encode("utf-8"), second.encode("utf-8")):
+        raise ValidationError(user_message="The passwords did not match.")
+    return first
 
 
-def cmd_get(args):
-    vault = Vault(args.vault)
-    _unlock_or_exit(vault, args.vault)
+def read_new_entry_password() -> SecretBytes:
+    first = getpass.getpass("Password to store (hidden): ")
+    validate_stored_password(first)
+    second = getpass.getpass("Repeat password: ")
+    if not hmac.compare_digest(first.encode("utf-8"), second.encode("utf-8")):
+        raise ValidationError(user_message="The passwords did not match.")
+    secret = SecretBytes.from_str(first)
+    del first, second  # the str copies cannot be wiped; drop them now
+    return secret
 
-    try:
-        entry = vault.get_entry(args.name)
-    except KeyError as e:
-        print(str(e))
-        sys.exit(1)
 
-    print(f"Entry: {args.name}")
-    print(f"  Username: {entry['username']}")
+# ---------------------------------------------------------------------------
+# Record commands (shared by one-shot mode and the shell)
+# ---------------------------------------------------------------------------
+
+def cmd_add(args, vault: Vault) -> None:
+    # check the cheap fields first, so a typo fails before the password prompt
+    validate_entry_name(args.name)
+    validate_login(args.login)
+    validate_url(args.url)
+    secret = generate_password(args.generate) if args.generate else read_new_entry_password()
+    with secret:
+        vault.add(args.name, secret, login=args.login, url=args.url)
+    say("Entry added.")
+    if args.generate:
+        say("A random password was generated. Use 'get <name> --show' to see it.")
+
+
+def cmd_get(args, vault: Vault) -> None:
+    info = vault.get(args.name)
+    say(f"Entry:    {info['name']}")
+    say(f"Login:    {info['login'] or '-'}")
+    say(f"URL:      {info['url'] or '-'}")
     if args.show:
-        print(f"  Password: {entry['password']}")
+        with vault.reveal(args.name) as secret:
+            show_secret("Password: ", secret)
     else:
-        print(f"  Password: {mask(entry['password'])}  (use --show to reveal)")
+        say(f"Password: {MASK}  (add --show to reveal)")
+    say(f"Updated:  {info['updated']}")
 
 
-def cmd_list(args):
-    vault = Vault(args.vault)
-    _unlock_or_exit(vault, args.vault)
-
-    names = vault.list_entries()
+def cmd_list(args, vault: Vault) -> None:
+    names = vault.list_names()
     if not names:
-        print("Vault is empty.")
+        say("No entries yet.")
         return
-
-    print("Stored entries:")
+    say(f"{len(names)} entr{'y' if len(names) == 1 else 'ies'}:")
     for name in names:
-        print(f"  - {name}")
+        say(f"  - {name}")
 
 
-def cmd_delete(args):
-    vault = Vault(args.vault)
-    _unlock_or_exit(vault, args.vault)
-
+def cmd_update(args, vault: Vault) -> None:
+    vault.get(args.name)  # not found / access denied before any prompt
+    if args.login is not None:
+        validate_login(args.login)
+    if args.url is not None:
+        validate_url(args.url)
+    secret = None
+    if args.generate:
+        secret = generate_password(args.generate)
+    elif args.password:
+        secret = read_new_entry_password()
     try:
-        vault.delete_entry(args.name)
-    except KeyError as e:
-        print(str(e))
-        sys.exit(1)
+        vault.update(args.name, login=args.login, url=args.url, password=secret)
+    finally:
+        if secret is not None:
+            secret.wipe()
+    say("Entry updated.")
 
-    print(f"Entry '{args.name}' deleted.")
+
+def cmd_delete(args, vault: Vault) -> None:
+    vault.get(args.name)  # fails early (not found / access denied) before asking
+    if not args.yes:
+        answer = input(f"Delete '{args.name}'? This cannot be undone. [y/N] ").strip().lower()
+        if answer not in ("y", "yes"):
+            say("Cancelled.")
+            return
+    vault.delete(args.name)
+    say("Entry deleted.")
 
 
-def _unlock_or_exit(vault: Vault, vault_path: str):
-    if not vault.exists():
-        print(f"No vault found at {vault_path}. Run 'init' first.")
-        sys.exit(1)
+RECORD_COMMANDS = {"add": cmd_add, "get": cmd_get, "list": cmd_list,
+                   "update": cmd_update, "delete": cmd_delete}
 
-    master_password = prompt_master_password()
-    try:
-        vault.unlock(master_password)
-    except VaultAuthError as e:
-        print(str(e))
-        sys.exit(1)
+
+def add_record_subcommands(sub, common: list) -> None:
+    p = sub.add_parser("add", parents=common, help="add an entry")
+    p.add_argument("name")
+    p.add_argument("--login", help="username or email for the site")
+    p.add_argument("--url", help="http(s) address of the site")
+    p.add_argument("--generate", type=int, nargs="?", const=20, metavar="LENGTH",
+                   help="generate a random password (default length 20)")
+
+    p = sub.add_parser("get", parents=common, help="show an entry (password masked)")
+    p.add_argument("name")
+    p.add_argument("--show", action="store_true", help="reveal the password")
+
+    sub.add_parser("list", parents=common, help="list entry names")
+
+    p = sub.add_parser("update", parents=common, help="change an entry")
+    p.add_argument("name")
+    p.add_argument("--login")
+    p.add_argument("--url")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--password", action="store_true", help="prompt for a new password")
+    group.add_argument("--generate", type=int, nargs="?", const=20, metavar="LENGTH")
+
+    p = sub.add_parser("delete", parents=common, help="delete an entry")
+    p.add_argument("name")
+    p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="secpass", description="SecPass Manager — a local encrypted password vault.")
-    parser.add_argument("--vault", default=DEFAULT_VAULT_PATH, help=f"Path to the vault file (default: {DEFAULT_VAULT_PATH})")
+    parser = argparse.ArgumentParser(prog="secpass", description="SecPass - encrypted password manager")
+    parser.add_argument("--data-dir", type=Path, default=None,
+                        help="where vaults and the log are stored (default: ~/.secpass)")
+    user = argparse.ArgumentParser(add_help=False)
+    user.add_argument("-u", "--user", required=True, help="your SecPass username")
 
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
-    subparsers.add_parser("init", help="Create a new vault")
-
-    p_add = subparsers.add_parser("add", help="Add a new entry")
-    p_add.add_argument("name", help="Name for this entry (e.g. 'gmail')")
-
-    p_get = subparsers.add_parser("get", help="Retrieve an entry")
-    p_get.add_argument("name", help="Entry name to retrieve")
-    p_get.add_argument("--show", action="store_true", help="Reveal the password in plaintext")
-
-    subparsers.add_parser("list", help="List all entry names")
-
-    p_delete = subparsers.add_parser("delete", help="Delete an entry")
-    p_delete.add_argument("name", help="Entry name to delete")
-
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("register", parents=[user], help="create a new user and vault")
+    add_record_subcommands(sub, [user])
+    sub.add_parser("shell", parents=[user], help="interactive mode, auto-locks when idle")
     return parser
 
 
-def main():
-    parser = build_parser()
-    args = parser.parse_args()
+def build_shell_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="", add_help=False)
+    sub = parser.add_subparsers(dest="command", required=True)
+    add_record_subcommands(sub, [])
+    return parser
 
-    commands = {
-        "init": cmd_init,
-        "add": cmd_add,
-        "get": cmd_get,
-        "list": cmd_list,
-        "delete": cmd_delete,
-    }
-    commands[args.command](args)
+
+SHELL_HELP = """Commands:
+  add <name> [--login L] [--url U] [--generate [N]]
+  get <name> [--show]
+  list
+  update <name> [--login L] [--url U] [--password | --generate [N]]
+  delete <name> [--yes]
+  lock / exit      lock the vault and leave
+Names with spaces need quotes: get "work email\""""
+
+
+# ---------------------------------------------------------------------------
+# Interactive shell with auto-lock
+# ---------------------------------------------------------------------------
+
+def run_shell(vault: Vault, idle_timeout: float, read_line=None) -> None:
+    read_line = read_line or input
+    session = vault.session
+    parser = build_shell_parser()
+    timer: threading.Timer | None = None
+
+    def arm_timer() -> None:
+        nonlocal timer
+        if timer is not None:
+            timer.cancel()
+        # wipes the key in the background even while input() is waiting
+        timer = threading.Timer(idle_timeout, session.lock, kwargs={"reason": "idle_timeout"})
+        timer.daemon = True
+        timer.start()
+
+    say("Vault unlocked. Type 'help' for commands. It locks itself after "
+        f"{int(idle_timeout // 60) or 1} min without activity.")
+    try:
+        while True:
+            arm_timer()
+            try:
+                line = read_line(f"secpass ({session.username})> ")
+            except EOFError:
+                break
+            if session.locked:
+                say("The vault was locked after inactivity. Log in again.")
+                break
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                tokens = shlex.split(validate_shell_line(line))
+            except ValidationError as exc:
+                say(f"Error: {exc.user_message}")
+                continue
+            except ValueError:  # shlex: unbalanced quotes
+                say("Error: could not parse that command (check your quotes).")
+                continue
+            if tokens[0] in ("exit", "quit", "lock"):
+                break
+            if tokens[0] == "help":
+                say(SHELL_HELP)
+                continue
+            try:
+                args = parser.parse_args(tokens)
+            except SystemExit:
+                continue  # argparse already printed what was wrong
+            try:
+                RECORD_COMMANDS[args.command](args, vault)
+            except SessionExpiredError as exc:
+                say(f"Error: {exc.user_message}")
+                break
+            except SecPassError as exc:
+                say(f"Error: {exc.user_message}")
+    finally:
+        if timer is not None:
+            timer.cancel()
+        session.lock(reason="shell_exit")
+        say("Vault locked.")
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+def run(args) -> None:
+    data_dir = ensure_private_dir(args.data_dir or config.default_data_dir())
+    try:
+        audit_log.configure(data_dir)
+    except OSError:
+        # fail closed: no audit log, no vault access
+        raise StorageError("log unavailable", user_message="Could not open the log file.") from None
+
+    users = UserManager(data_dir)
+    if args.command == "register":
+        username = users.register(args.user, read_new_master_password(args.user))
+        say(f"User '{username}' created. Your vault is ready.")
+        say("There is no way to recover a forgotten master password, so keep it safe.")
+        return
+
+    session = users.login(args.user, getpass.getpass("Master password: "))
+    try:
+        vault = Vault(session, data_dir)
+        if args.command == "shell":
+            run_shell(vault, config.SESSION_IDLE_TIMEOUT)
+        else:
+            RECORD_COMMANDS[args.command](args, vault)
+    finally:
+        session.lock(reason="command_done")
+
+
+def main(argv=None) -> int:
+    harden_process()
+    args = build_parser().parse_args(argv)
+    try:
+        run(args)
+        return 0
+    except SecPassError as exc:
+        print(f"Error: {exc.user_message}", file=sys.stderr)
+        return exc.exit_code
+    except KeyboardInterrupt:
+        print("\nCancelled.", file=sys.stderr)
+        return 130
+    except Exception as exc:  # last line of defense: never show a traceback
+        log_event("internal_error", logging.ERROR, error_type=type(exc).__name__)
+        print("Error: an unexpected error occurred.", file=sys.stderr)
+        return 2
+    finally:
+        audit_log.shutdown()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
