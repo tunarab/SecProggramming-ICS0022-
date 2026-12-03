@@ -1,0 +1,242 @@
+SecPass Manager - test results
+Generated: 2026-12-03T17:05Z
+Python: 3.13.18, OS: Linux x86_64
+cryptography 50.0.1, argon2-cffi 25.1.0, pytest 9.1.1
+
+=== 1. Unit and integration tests: python -m pytest -v ===
+tests/test_access_control.py::test_users_cannot_see_each_others_entries PASSED
+tests/test_access_control.py::test_same_entry_name_is_independent_per_user PASSED
+tests/test_access_control.py::test_vault_used_with_another_users_session_is_denied[add] PASSED
+tests/test_access_control.py::test_vault_used_with_another_users_session_is_denied[delete] PASSED
+tests/test_access_control.py::test_vault_used_with_another_users_session_is_denied[get] PASSED
+tests/test_access_control.py::test_vault_used_with_another_users_session_is_denied[list] PASSED
+tests/test_access_control.py::test_vault_used_with_another_users_session_is_denied[passwd] PASSED
+tests/test_access_control.py::test_vault_used_with_another_users_session_is_denied[reveal] PASSED
+tests/test_access_control.py::test_vault_used_with_another_users_session_is_denied[update] PASSED
+tests/test_access_control.py::test_every_operation_requires_an_active_session[add] PASSED
+tests/test_access_control.py::test_every_operation_requires_an_active_session[delete] PASSED
+tests/test_access_control.py::test_every_operation_requires_an_active_session[get] PASSED
+tests/test_access_control.py::test_every_operation_requires_an_active_session[list] PASSED
+tests/test_access_control.py::test_every_operation_requires_an_active_session[passwd] PASSED
+tests/test_access_control.py::test_every_operation_requires_an_active_session[reveal] PASSED
+tests/test_access_control.py::test_every_operation_requires_an_active_session[update] PASSED
+tests/test_access_control.py::test_record_owned_by_someone_else_is_denied[get] PASSED
+tests/test_access_control.py::test_record_owned_by_someone_else_is_denied[reveal] PASSED
+tests/test_access_control.py::test_record_owned_by_someone_else_is_denied[update] PASSED
+tests/test_access_control.py::test_record_owned_by_someone_else_is_denied[delete] PASSED
+tests/test_access_control.py::test_foreign_records_are_hidden_from_list PASSED
+tests/test_access_control.py::test_every_public_method_goes_through_the_access_check PASSED
+tests/test_access_control.py::test_swapped_password_ciphertexts_are_detected PASSED
+tests/test_access_control.py::test_ciphertext_copied_from_another_user_does_not_decrypt PASSED
+tests/test_access_control.py::test_access_denied_is_logged PASSED
+tests/test_auth.py::test_register_then_login PASSED
+tests/test_auth.py::test_username_is_canonicalized PASSED
+tests/test_auth.py::test_duplicate_username_rejected_case_insensitively PASSED
+tests/test_auth.py::test_weak_master_passwords_rejected[Short1!] PASSED
+tests/test_auth.py::test_weak_master_passwords_rejected[alllowercaseletter] PASSED
+tests/test_auth.py::test_weak_master_passwords_rejected[ALLUPPERCASE1234] PASSED
+tests/test_auth.py::test_weak_master_passwords_rejected[my-alice-Secret-1] PASSED
+tests/test_auth.py::test_weak_master_passwords_rejected[A1!xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx] PASSED
+tests/test_auth.py::test_weak_master_passwords_rejected[Good-Pass-12\x00] PASSED
+tests/test_auth.py::test_long_passphrase_allowed_without_symbols PASSED
+tests/test_auth.py::test_wrong_password_rejected PASSED
+tests/test_auth.py::test_unknown_user_and_wrong_password_look_the_same PASSED
+tests/test_auth.py::test_empty_master_password_rejected PASSED
+tests/test_auth.py::test_lockout_after_too_many_failures PASSED
+tests/test_auth.py::test_lockout_expires PASSED
+tests/test_auth.py::test_successful_login_resets_failure_counter PASSED
+tests/test_auth.py::test_broken_meta_file_fails_closed PASSED
+tests/test_auth.py::test_modified_ciphertext_rejected PASSED
+tests/test_auth.py::test_vault_copied_from_another_user_rejected PASSED
+tests/test_auth.py::test_vault_copied_with_owner_edited_still_rejected PASSED
+tests/test_auth.py::test_kdf_downgrade_rejected PASSED
+tests/test_auth.py::test_kdf_parameter_change_rejected PASSED
+tests/test_auth.py::test_malformed_vault_files_rejected[not json at all] PASSED
+tests/test_auth.py::test_malformed_vault_files_rejected[[]] PASSED
+tests/test_auth.py::test_malformed_vault_files_rejected[{"format": "secpass-vault"}] PASSED
+tests/test_auth.py::test_malformed_vault_files_rejected[\xff\xfe\x00garbage] PASSED
+tests/test_auth.py::test_extra_fields_in_vault_rejected PASSED
+tests/test_auth.py::test_bad_base64_rejected PASSED
+tests/test_auth.py::test_oversized_vault_rejected PASSED
+tests/test_auth.py::test_symlinked_vault_refused PASSED
+tests/test_cli.py::test_full_flow PASSED
+tests/test_cli.py::test_mask_does_not_reveal_length PASSED
+tests/test_cli.py::test_generate_does_not_print_the_password PASSED
+tests/test_cli.py::test_wrong_password_exit_code_and_message PASSED
+tests/test_cli.py::test_validation_happens_before_password_prompt PASSED
+tests/test_cli.py::test_delete_can_be_cancelled PASSED
+tests/test_cli.py::test_corrupted_vault_gives_generic_error PASSED
+tests/test_cli.py::test_unexpected_error_shows_no_internals PASSED
+tests/test_cli.py::test_session_is_locked_after_every_command PASSED
+tests/test_cli.py::test_no_command_line_option_for_master_password PASSED
+tests/test_cli.py::test_shell_runs_commands_and_locks_on_exit PASSED
+tests/test_crypto.py::test_roundtrip PASSED
+tests/test_crypto.py::test_roundtrip_empty_and_unicode PASSED
+tests/test_crypto.py::test_wrong_key_fails PASSED
+tests/test_crypto.py::test_any_flipped_bit_is_detected[0] PASSED
+tests/test_crypto.py::test_any_flipped_bit_is_detected[5] PASSED
+tests/test_crypto.py::test_any_flipped_bit_is_detected[-1] PASSED
+tests/test_crypto.py::test_any_flipped_bit_is_detected[-16] PASSED
+tests/test_crypto.py::test_any_flipped_bit_is_detected[-17] PASSED
+tests/test_crypto.py::test_wrong_nonce_fails PASSED
+tests/test_crypto.py::test_wrong_associated_data_fails PASSED
+tests/test_crypto.py::test_truncated_input_fails PASSED
+tests/test_crypto.py::test_nonce_is_fresh_every_time PASSED
+tests/test_crypto.py::test_same_plaintext_gives_different_ciphertext PASSED
+tests/test_crypto.py::test_key_derivation_is_deterministic_and_salted PASSED
+tests/test_crypto.py::test_different_passwords_give_different_keys PASSED
+tests/test_crypto.py::test_empty_password_refused PASSED
+tests/test_crypto.py::test_default_kdf_meets_owasp_minimum PASSED
+tests/test_crypto.py::test_real_default_parameters_work PASSED
+tests/test_crypto.py::test_failed_decrypt_wipes_every_buffer PASSED
+tests/test_crypto.py::test_successful_decrypt_wipes_scratch_buffer PASSED
+tests/test_logging.py::test_every_line_is_json_with_required_fields PASSED
+tests/test_logging.py::test_key_events_are_logged PASSED
+tests/test_logging.py::test_no_secret_or_entry_detail_ever_reaches_the_log PASSED
+tests/test_logging.py::test_sensitive_fields_are_redacted PASSED
+tests/test_logging.py::test_log_injection_cannot_create_fake_lines PASSED
+tests/test_logging.py::test_format_string_in_value_is_harmless PASSED
+tests/test_logging.py::test_long_values_are_truncated PASSED
+tests/test_logging.py::test_log_file_is_private PASSED
+tests/test_logging.py::test_log_symlink_is_refused PASSED
+tests/test_memory.py::test_wipe_overwrites_buffer_with_zeros PASSED
+tests/test_memory.py::test_wipe_is_idempotent PASSED
+tests/test_memory.py::test_context_manager_wipes_even_on_error PASSED
+tests/test_memory.py::test_repr_and_str_never_show_content PASSED
+tests/test_memory.py::test_secret_cannot_be_pickled PASSED
+tests/test_memory.py::test_from_str_and_copy_of_roundtrip PASSED
+tests/test_memory.py::test_lock_wipes_key_and_clears_records PASSED
+tests/test_memory.py::test_idle_session_expires_and_wipes_key PASSED
+tests/test_memory.py::test_shell_auto_lock_timer_wipes_key_while_waiting_for_input PASSED
+tests/test_memory.py::test_passwords_stay_encrypted_while_vault_is_unlocked PASSED
+tests/test_memory.py::test_reveal_returns_wipeable_secret PASSED
+tests/test_memory.py::test_get_never_returns_the_password PASSED
+tests/test_memory.py::test_password_not_normalized PASSED
+tests/test_memory.py::test_generated_passwords PASSED
+tests/test_memory.py::test_vault_file_contains_no_plaintext PASSED
+tests/test_passwd.py::test_old_password_stops_working_and_new_one_works PASSED
+tests/test_passwd.py::test_session_keeps_working_after_the_change PASSED
+tests/test_passwd.py::test_old_key_is_wiped PASSED
+tests/test_passwd.py::test_new_salt_and_every_entry_reencrypted PASSED
+tests/test_passwd.py::test_change_upgrades_old_kdf_settings PASSED
+tests/test_passwd.py::test_bad_new_passwords_rejected_and_vault_unchanged[short1!A] PASSED
+tests/test_passwd.py::test_bad_new_passwords_rejected_and_vault_unchanged[alllowercaseletter] PASSED
+tests/test_passwd.py::test_bad_new_passwords_rejected_and_vault_unchanged[has-alice-in-it-1] PASSED
+tests/test_passwd.py::test_bad_new_passwords_rejected_and_vault_unchanged[Correct-Horse-42!] PASSED
+tests/test_passwd.py::test_failed_write_leaves_old_vault_and_key_in_place PASSED
+tests/test_passwd.py::test_new_password_never_logged PASSED
+tests/test_passwd.py::test_cli_passwd PASSED
+tests/test_passwd.py::test_cli_passwd_needs_the_current_password PASSED
+tests/test_validation.py::test_valid_usernames[alice-alice] PASSED
+tests/test_validation.py::test_valid_usernames[Alice-alice] PASSED
+tests/test_validation.py::test_valid_usernames[  bob_99  -bob_99] PASSED
+tests/test_validation.py::test_valid_usernames[\uff41\uff4c\uff49\uff43\uff45-alice] PASSED
+tests/test_validation.py::test_invalid_usernames[] PASSED
+tests/test_validation.py::test_invalid_usernames[ab] PASSED
+tests/test_validation.py::test_invalid_usernames[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] PASSED
+tests/test_validation.py::test_invalid_usernames[../etc] PASSED
+tests/test_validation.py::test_invalid_usernames[..] PASSED
+tests/test_validation.py::test_invalid_usernames[a/b] PASSED
+tests/test_validation.py::test_invalid_usernames[a\\b] PASSED
+tests/test_validation.py::test_invalid_usernames[alice.vault] PASSED
+tests/test_validation.py::test_invalid_usernames[C:] PASSED
+tests/test_validation.py::test_invalid_usernames[~root] PASSED
+tests/test_validation.py::test_invalid_usernames[alice\x00] PASSED
+tests/test_validation.py::test_invalid_usernames[ali ce] PASSED
+tests/test_validation.py::test_invalid_usernames[al\xefce] PASSED
+tests/test_validation.py::test_invalid_usernames[al\u202eice] PASSED
+tests/test_validation.py::test_invalid_usernames[con] PASSED
+tests/test_validation.py::test_invalid_usernames[NUL] PASSED
+tests/test_validation.py::test_invalid_usernames[com1] PASSED
+tests/test_validation.py::test_invalid_usernames[lpt9] PASSED
+tests/test_validation.py::test_valid_entry_names[gmail] PASSED
+tests/test_validation.py::test_valid_entry_names[Work Email] PASSED
+tests/test_validation.py::test_valid_entry_names[github.com] PASSED
+tests/test_validation.py::test_valid_entry_names[me@site] PASSED
+tests/test_validation.py::test_valid_entry_names[a] PASSED
+tests/test_validation.py::test_valid_entry_names[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx] PASSED
+tests/test_validation.py::test_valid_entry_names[bank-1_2+3] PASSED
+tests/test_validation.py::test_invalid_entry_names[] PASSED
+tests/test_validation.py::test_invalid_entry_names[   ] PASSED
+tests/test_validation.py::test_invalid_entry_names[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx] PASSED
+tests/test_validation.py::test_invalid_entry_names[-rf] PASSED
+tests/test_validation.py::test_invalid_entry_names[.hidden] PASSED
+tests/test_validation.py::test_invalid_entry_names[_x] PASSED
+tests/test_validation.py::test_invalid_entry_names[a/b] PASSED
+tests/test_validation.py::test_invalid_entry_names[a\\b] PASSED
+tests/test_validation.py::test_invalid_entry_names[name;rm -rf ~] PASSED
+tests/test_validation.py::test_invalid_entry_names[$(whoami)] PASSED
+tests/test_validation.py::test_invalid_entry_names[`id`] PASSED
+tests/test_validation.py::test_invalid_entry_names[a|b] PASSED
+tests/test_validation.py::test_invalid_entry_names[<script>] PASSED
+tests/test_validation.py::test_invalid_entry_names[line\nbreak] PASSED
+tests/test_validation.py::test_invalid_entry_names[tab\there] PASSED
+tests/test_validation.py::test_invalid_entry_names[esc\x1b[31m] PASSED
+tests/test_validation.py::test_invalid_entry_names[nul\x00] PASSED
+tests/test_validation.py::test_invalid_entry_names[rtl\u202etxt] PASSED
+tests/test_validation.py::test_error_message_does_not_echo_input PASSED
+tests/test_validation.py::test_duplicate_entry_names_are_case_insensitive PASSED
+tests/test_validation.py::test_login_accepts_unicode_and_empty PASSED
+tests/test_validation.py::test_invalid_logins[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx] PASSED
+tests/test_validation.py::test_invalid_logins[a\nb] PASSED
+tests/test_validation.py::test_invalid_logins[a\x1b[2Jb] PASSED
+tests/test_validation.py::test_invalid_logins[a\u200bb] PASSED
+tests/test_validation.py::test_invalid_logins[\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600\U0001f600] PASSED
+tests/test_validation.py::test_login_byte_limit_counts_utf8_bytes PASSED
+tests/test_validation.py::test_valid_urls[https://mail.google.com] PASSED
+tests/test_validation.py::test_valid_urls[http://localhost:8080/login] PASSED
+tests/test_validation.py::test_valid_urls[https://example.com/a?b=c] PASSED
+tests/test_validation.py::test_invalid_urls[javascript:alert(1)] PASSED
+tests/test_validation.py::test_invalid_urls[data:text/html,hi] PASSED
+tests/test_validation.py::test_invalid_urls[file:///etc/passwd] PASSED
+tests/test_validation.py::test_invalid_urls[ftp://example.com] PASSED
+tests/test_validation.py::test_invalid_urls[https://] PASSED
+tests/test_validation.py::test_invalid_urls[example.com] PASSED
+tests/test_validation.py::test_invalid_urls[https://user:pass@example.com] PASSED
+tests/test_validation.py::test_invalid_urls[https://exa mple.com] PASSED
+tests/test_validation.py::test_invalid_urls[https://example.com:99999] PASSED
+tests/test_validation.py::test_invalid_urls[https://example.com/\x00] PASSED
+tests/test_validation.py::test_invalid_urls[https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com] PASSED
+tests/test_validation.py::test_valid_stored_passwords[x] PASSED
+tests/test_validation.py::test_valid_stored_passwords[correct horse] PASSED
+tests/test_validation.py::test_valid_stored_passwords[p\xe4ssw\xf6rd-\U0001f511] PASSED
+tests/test_validation.py::test_valid_stored_passwords[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] PASSED
+tests/test_validation.py::test_valid_stored_passwords[\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511] PASSED
+tests/test_validation.py::test_invalid_stored_passwords[] PASSED
+tests/test_validation.py::test_invalid_stored_passwords[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] PASSED
+tests/test_validation.py::test_invalid_stored_passwords[\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511\U0001f511] PASSED
+tests/test_validation.py::test_invalid_stored_passwords[bad\x00pw] PASSED
+tests/test_validation.py::test_invalid_stored_passwords[bad\npw] PASSED
+tests/test_validation.py::test_invalid_stored_passwords[bad\x1b[31mpw] PASSED
+tests/test_validation.py::test_invalid_stored_passwords[bad\x7fpw] PASSED
+tests/test_validation.py::test_stored_password_byte_limit_is_checked_separately PASSED
+tests/test_validation.py::test_generated_length_bounds[11] PASSED
+tests/test_validation.py::test_generated_length_bounds[129] PASSED
+tests/test_validation.py::test_generated_length_bounds[0] PASSED
+tests/test_validation.py::test_generated_length_bounds[-5] PASSED
+tests/test_validation.py::test_shell_line_limits PASSED
+tests/test_validation.py::test_vault_rejects_bad_fields_even_without_cli PASSED
+tests/test_validation.py::test_path_helper_refuses_traversal PASSED
+tests/test_validation.py::test_symlinked_data_dir_refused PASSED
+============================= 214 passed in 1.58s ==============================
+
+=== 2. Static analysis: bandit -r src demo ===
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   Location: src/secure_memory.py:129:12
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   Location: src/secure_memory.py:143:8
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   Location: src/secure_memory.py:167:4
+Result: no high or medium severity issues. The 3 low findings are intended
+best-effort blocks (memory locking, core-dump limit) that skip unsupported systems.
+
+=== 3. Dependency audit: pip-audit -r requirements.txt ===
+No known vulnerabilities found
+
+=== 4. Mutation check (manual) ===
+18 security checks were removed or weakened one at a time (for example: no wipe
+after decryption, no record owner check, no log redaction, entries not re-encrypted
+on master password change). Every change made at least one test fail.

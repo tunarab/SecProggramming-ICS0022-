@@ -1,5 +1,25 @@
 # Progress notes
 
+## Final submission (Week 14)
+
+- **Change master password** (`passwd`): re-authenticates with the current
+  password, derives a new key with a new salt, re-encrypts the vault and every
+  stored password under it, and replaces the file in one atomic rename. A
+  failure part-way leaves the old vault and old key in use. It also moves old
+  vaults to the current Argon2 settings. The new password must differ from the
+  old one.
+- **Fail-early validation:** entry name, login and URL are checked before the
+  master password prompt, so bad input costs no Argon2 run.
+- **Live demo kit:** `demo/setup_demo.py` builds a known demo folder (refuses to
+  delete any folder it did not create); `demo/tamper_vault.py` flips one bit to
+  show integrity checking; `docs/DEMO.md` lists every step.
+- **Documentation:** `docs/USER_MANUAL.md`, `docs/test-results.txt`, final
+  report in `docs/SecPass_Final_Report.pdf`.
+- **Tests:** 214, all passing. 5 more deliberate bugs in the new code were
+  each caught by a test (18 in total). One of them showed a weak test: the old
+  key was being wiped by garbage collection anyway, so the test now holds a
+  reference and checks the explicit wipe.
+
 ## Checkpoint 3: near-final state (Week 12)
 
 ### Done
@@ -40,8 +60,8 @@
 
 ### Still to do before the final submission
 
-- Change-master-password command (re-encrypt the vault with a new key)
-- Final report and presentation
+- Change-master-password command (done in the final version)
+- Final report and presentation (done)
 
 ## Checkpoint 2: core requirements (Week 9)
 

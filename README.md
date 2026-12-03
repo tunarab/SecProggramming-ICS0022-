@@ -10,6 +10,7 @@ from their master password with Argon2id.
 - Add, list, view, update and delete entries (name, login, URL, password)
 - Passwords masked by default; shown only with `--show`
 - Random password generator
+- Change the master password (the whole vault is re-encrypted)
 - Interactive shell that locks itself after 5 minutes without activity
 - Structured audit log of security events (no secrets in it)
 
@@ -21,6 +22,10 @@ support, recovering a forgotten master password.
 - [`design/architecture.md`](design/architecture.md): components, data flow, where keys and files live, trust boundaries
 - [`design/threat-model.md`](design/threat-model.md): threats and mitigations
 - [`PROGRESS.md`](PROGRESS.md): what was done at each checkpoint
+- [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md): full user manual
+- [`docs/DEMO.md`](docs/DEMO.md): repeatable live demo with ready-made demo users
+- [`docs/test-results.txt`](docs/test-results.txt): latest test, bandit and pip-audit results
+- [`docs/SecPass_Final_Report.pdf`](docs/SecPass_Final_Report.pdf): final report
 
 ## Install
 
@@ -46,6 +51,7 @@ python main.py get -u alice gmail            # password shown as ********
 python main.py get -u alice gmail --show     # password revealed
 python main.py update -u alice gmail --password
 python main.py delete -u alice gmail
+python main.py passwd -u alice             # change the master password
 python main.py shell -u alice                # log in once, run several commands
 ```
 
@@ -68,10 +74,19 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-199 tests in `tests/`, covering encryption and decryption, authentication
+214 tests in `tests/`, covering encryption and decryption, authentication
 failure paths and lockout, per-user access control, input-validation edge
-cases, memory wiping and auto-lock, logging (no secrets), and CLI error
-handling. A few symlink and file-permission tests are skipped on Windows.
+cases, memory wiping and auto-lock, master password change, logging (no
+secrets), and CLI error handling. A few symlink and file-permission tests are skipped on Windows.
+
+## Demo
+
+```bash
+python demo/setup_demo.py      # creates demo-data with users alice and bob
+python src/main.py --data-dir demo-data list -u alice
+```
+
+See [`docs/DEMO.md`](docs/DEMO.md) for the passwords and the full demo script.
 
 ## Note on Checkpoint 2 vaults
 
