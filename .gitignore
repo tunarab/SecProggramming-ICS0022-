@@ -6,3 +6,4 @@ venv/
 *.vault
 *.meta.json
 secpass.log*
+demo-data/
