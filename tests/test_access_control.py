@@ -39,6 +39,7 @@ OPERATIONS = {
     "reveal": lambda v: v.reveal("gmail"),
     "update": lambda v: v.update("gmail", login="x@example.com"),
     "delete": lambda v: v.delete("gmail"),
+    "passwd": lambda v: v.change_master_password("Brand-New-Pass-99!"),
 }
 
 

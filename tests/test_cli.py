@@ -74,9 +74,11 @@ def test_wrong_password_exit_code_and_message(registered):
 
 
 def test_validation_happens_before_password_prompt(registered):
-    # only the master password is provided; a second prompt would fail the test
-    code, _, err = registered(["add", "-u", "alice", "../etc/passwd"], [ALICE_PW])
+    # no passwords provided at all: any prompt would fail the test
+    code, _, err = registered(["add", "-u", "alice", "../etc/passwd"], [])
     assert code == 1 and "Entry name" in err
+    code, _, err = registered(["add", "-u", "alice", "x", "--url", "javascript:alert(1)"], [])
+    assert code == 1 and "URL" in err
 
 
 def test_delete_can_be_cancelled(registered):
