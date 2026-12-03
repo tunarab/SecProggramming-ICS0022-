@@ -72,6 +72,15 @@ class Session:
             self.require_active()
             yield self._records
 
+    def replace_key(self, new_key: SecretBytes, new_header: VaultHeader) -> None:
+        """Swap in a new key after a master password change; wipe the old one."""
+        with self._mutex:
+            self.require_active()
+            old_key = self._key
+            self._key = new_key
+            self.header = new_header
+            old_key.wipe()
+
     # -- shutdown ---------------------------------------------------------------
 
     def lock(self, reason: str = "user") -> None:

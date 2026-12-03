@@ -27,14 +27,14 @@ from pathlib import Path
 
 import config
 from audit_log import log_event
-from crypto_utils import InvalidTag, decrypt, encrypt
+from crypto_utils import InvalidTag, decrypt, derive_key, encrypt, generate_salt
 from errors import (AccessDeniedError, RecordExistsError, RecordNotFoundError,
                     ValidationError, VaultIntegrityError)
 from secure_memory import SecretBytes
 from session import Session
-from storage import VaultBlob, b64d, b64e, user_file, write_vault_file
+from storage import VaultBlob, VaultHeader, b64d, b64e, user_file, write_vault_file
 from validation import (validate_entry_name, validate_generated_length, validate_login,
-                        validate_url)
+                        validate_master_password, validate_url)
 
 GENERATOR_ALPHABET = string.ascii_letters + string.digits + "!@#$%^&*()-_=+[]{};:,.?"
 
@@ -197,3 +197,49 @@ class Vault:
             del records[rid]
         self._save()
         log_event("record_deleted", user=self.session.username, record_id=rid)
+
+    @mediated("change_master_password")
+    def change_master_password(self, new_password: str) -> None:
+        """Re-encrypt the vault and every stored password under a key derived
+        from a new master password and a new salt.
+
+        The caller has just logged in with the current password (re-auth for a
+        sensitive action). The new file replaces the old one with a single
+        atomic rename, so a crash leaves either the old vault or the new one,
+        never a mix. It also moves old vaults to the current Argon2 settings."""
+        validate_master_password(new_password, self.owner)
+
+        with self.session.key() as old_key, SecretBytes.from_str(new_password) as pw:
+            with derive_key(pw, self.session.header.salt, self.session.header.kdf) as same:
+                if same.equals(old_key):
+                    raise ValidationError(user_message="The new master password must be different from the current one.")
+            new_header = VaultHeader(owner=self.owner, kdf=config.DEFAULT_KDF, salt=generate_salt())
+            new_key = derive_key(pw, new_header.salt, new_header.kdf)
+
+        installed = False
+        try:
+            with self.session.key() as old_key, self.session.records() as records:
+                rewrapped = {}
+                for rid, rec in records.items():
+                    aad = _entry_aad(self.owner, rid)
+                    try:
+                        plain = decrypt(old_key, b64d(rec["pw_nonce"]), b64d(rec["pw_ct"]), aad)
+                    except InvalidTag:
+                        raise VaultIntegrityError("entry failed authentication during re-key") from None
+                    with plain:
+                        nonce, ct = encrypt(new_key, plain.buffer, aad)
+                    rewrapped[rid] = dict(rec, pw_nonce=b64e(nonce), pw_ct=b64e(ct))
+
+                index = json.dumps({"records": rewrapped}, sort_keys=True).encode("utf-8")
+                nonce, ciphertext = encrypt(new_key, index, new_header.aad())
+                write_vault_file(self.path, VaultBlob(new_header, nonce, ciphertext))
+
+                # disk is updated; now switch the in-memory state over
+                records.clear()
+                records.update(rewrapped)
+                self.session.replace_key(new_key, new_header)
+                installed = True
+        finally:
+            if not installed:
+                new_key.wipe()  # failed part-way: the old vault and old key stay in use
+        log_event("master_password_changed", user=self.session.username, entries=len(rewrapped))

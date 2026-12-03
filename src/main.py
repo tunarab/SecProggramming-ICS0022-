@@ -9,6 +9,7 @@ main.py  (command-line interface)
   python main.py get      -u alice gmail --show     (password revealed)
   python main.py update   -u alice gmail --login new@gmail.com --password
   python main.py delete   -u alice gmail
+  python main.py passwd   -u alice                  (change the master password)
   python main.py shell    -u alice                  (log in once, auto-locks when idle)
 
 Global option: --data-dir PATH (default: ~/.secpass)
@@ -68,8 +69,8 @@ def show_secret(label: str, secret: SecretBytes) -> None:
         sys.stdout.write(secret.buffer.decode("utf-8") + "\n")
 
 
-def read_new_master_password(username: str) -> str:
-    first = getpass.getpass("Choose a master password: ")
+def read_new_master_password(username: str, label: str = "Choose a master password: ") -> str:
+    first = getpass.getpass(label)
     second = getpass.getpass("Repeat master password: ")
     if not hmac.compare_digest(first.encode("utf-8"), second.encode("utf-8")):
         raise ValidationError(user_message="The passwords did not match.")
@@ -157,6 +158,13 @@ def cmd_delete(args, vault: Vault) -> None:
     say("Entry deleted.")
 
 
+def cmd_passwd(args, vault: Vault) -> None:
+    new_password = read_new_master_password(vault.owner, "New master password: ")
+    vault.change_master_password(new_password)
+    del new_password
+    say("Master password changed. Every entry was re-encrypted with the new key.")
+
+
 RECORD_COMMANDS = {"add": cmd_add, "get": cmd_get, "list": cmd_list,
                    "update": cmd_update, "delete": cmd_delete}
 
@@ -198,6 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("register", parents=[user], help="create a new user and vault")
     add_record_subcommands(sub, [user])
+    sub.add_parser("passwd", parents=[user], help="change your master password")
     sub.add_parser("shell", parents=[user], help="interactive mode, auto-locks when idle")
     return parser
 
@@ -303,11 +312,21 @@ def run(args) -> None:
         say("There is no way to recover a forgotten master password, so keep it safe.")
         return
 
+    # cheap checks first: bad input fails before the master password prompt
+    if getattr(args, "name", None) is not None:
+        validate_entry_name(args.name)
+    if getattr(args, "login", None) is not None:
+        validate_login(args.login)
+    if getattr(args, "url", None) is not None:
+        validate_url(args.url)
+
     session = users.login(args.user, getpass.getpass("Master password: "))
     try:
         vault = Vault(session, data_dir)
         if args.command == "shell":
             run_shell(vault, config.SESSION_IDLE_TIMEOUT)
+        elif args.command == "passwd":
+            cmd_passwd(args, vault)
         else:
             RECORD_COMMANDS[args.command](args, vault)
     finally:
